@@ -1,0 +1,11 @@
+dataset_name: 'stereomis'
+
+camera_params:
+  image_height: 540
+  image_width: 675
+  fx: 590.634137771
+  fy: 590.634137771
+  cx: 347.768306732
+  cy: 271.51002121
+  png_depth_scale: 10.0
+  crop_edge: 0
