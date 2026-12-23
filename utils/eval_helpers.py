@@ -213,8 +213,32 @@ def report_progress(params, data, i, progress_bar, iter_time_idx, sil_thres, eve
             progress_bar.update(every_i)
         
 
+def _is_stereomis_dataset(dataset, dataset_name=None):
+    """Explicit name takes precedence; otherwise inspect dataset identity/path.
+
+    StereoMIS may use the C3VD reader, so its class/name alone is insufficient.
+    Do not infer identity from depth scale or output directory.
+    """
+    def normalized(value):
+        return str(value).lower().replace('_', '').replace('-', '')
+
+    if dataset_name is not None:
+        return normalized(dataset_name) == 'stereomis'
+    objects = dataset[:2] if isinstance(dataset, list) else [dataset]
+    for item in objects:
+        names = [type(item).__name__]
+        for attr in ('dataset_name', 'name', 'input_folder', 'basedir', 'sequence'):
+            value = getattr(item, attr, None)
+            if value is not None:
+                names.append(value)
+        if any('stereomis' in normalized(value) for value in names):
+            return True
+    return False
+
+
 def eval_save(dataset, final_params, eval_dir, sil_thres, 
-         mapping_iters, add_new_gaussians, save_renders=True):
+         mapping_iters, add_new_gaussians, save_renders=True, dataset_name=None):
+    stereomis_depth = _is_stereomis_dataset(dataset, dataset_name)
     # timer = Timer()
     # timer.start()
     split = False
@@ -389,8 +413,13 @@ def eval_save(dataset, final_params, eval_dir, sil_thres,
             save_im = np.clip(viz_render_im*255, 0, 255).astype(np.uint8)
             cv2.imwrite(os.path.join(render_rgb_dir, "color_{:04d}.png".format(total_time_idx)), cv2.cvtColor(save_im, cv2.COLOR_RGB2BGR))
             # Image.fromarray(np.uint8(viz_render_depth*10/2.55), 'L').save(os.path.join(render_depth_dir, "depth_{:04d}.tiff".format(total_time_idx)))
-            save_depth = np.clip(viz_render_depth*655.35, 0, 65535)
-            Image.fromarray(np.uint16(save_depth)).save(os.path.join(render_depth_dir, "depth_{:04d}.tiff".format(total_time_idx)))
+            if stereomis_depth:
+                # StereoMIS loaded with /10: retain millimetres without clipping.
+                save_depth = viz_render_depth.astype(np.float32)
+                Image.fromarray(save_depth).save(os.path.join(render_depth_dir, "depth_{:04d}.tiff".format(total_time_idx)))
+            else:
+                save_depth = np.clip(viz_render_depth*655.35, 0, 65535)
+                Image.fromarray(np.uint16(save_depth)).save(os.path.join(render_depth_dir, "depth_{:04d}.tiff".format(total_time_idx)))
             # cv2.imwrite(os.path.join(render_depth_dir, "depth_{:04d}.tiff".format(total_time_idx)), viz_render_depth*100)
         
         # Plot the Ground Truth and Rasterized RGB & Depth, along with Silhouette

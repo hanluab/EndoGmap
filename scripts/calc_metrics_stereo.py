@@ -10,7 +10,7 @@ from mpl_toolkits.mplot3d import Axes3D
 
 _BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, _BASE_DIR)
-from utils.metrics_helper import rgb_metrics, depth_metrics, pose_metrics
+from utils.metrics_helper_stereomis import rgb_metrics, depth_metrics, pose_metrics
     
 def metric_single(gt, render):
     """Calculates the PSNR between color and depth folders of images.

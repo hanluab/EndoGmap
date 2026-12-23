@@ -32,7 +32,8 @@ def get_pointcloud(depth, intrinsics, w2c, sampled_indices):
     return pts
 
 
-def keyframe_selection_overlap(gt_depth, w2c, intrinsics, keyframe_list, k, pixels=1600):
+def keyframe_selection_overlap(gt_depth, w2c, intrinsics, keyframe_list, k, pixels=1600,
+                                edge_pixels=20, min_overlap=0.0):
     """
     Select overlapping keyframes to the current camera observation.
 
@@ -45,16 +46,27 @@ def keyframe_selection_overlap(gt_depth, w2c, intrinsics, keyframe_list, k, pixe
             from the image of the current camera. Defaults to 1600.
     Returns:
         selected_keyframe_list (list): list of selected keyframe id.
+        Returns an empty list if no overlap can be evaluated (no candidates,
+        valid depth pixels, or remaining 3D points). The mapping caller still
+        includes the latest keyframe and current frame.
     """
+    if not keyframe_list or k == 0 or pixels <= 0:
+        return []
+
     # Radomly Sample Pixel Indices from valid depth pixels
     width, height = gt_depth.shape[2], gt_depth.shape[1]
-    valid_depth_indices = torch.where((gt_depth[0] > 0) & (gt_depth[0] < 1e10)) # Remove invalid depth values
+    valid_depth_indices = torch.where(torch.isfinite(gt_depth[0]) &
+                                      (gt_depth[0] > 0) & (gt_depth[0] < 1e10))
     valid_depth_indices = torch.stack(valid_depth_indices, dim=1)
+    if valid_depth_indices.shape[0] == 0:
+        return []
     indices = torch.randint(valid_depth_indices.shape[0], (pixels,))
     sampled_indices = valid_depth_indices[indices]
 
     # Back Project the selected pixels to 3D Pointcloud
     pts = get_pointcloud(gt_depth, intrinsics, w2c, sampled_indices)
+    if pts.shape[0] == 0:
+        return []
 
     list_keyframe = []
     for keyframeid, keyframe in enumerate(keyframe_list):
@@ -70,7 +82,7 @@ def keyframe_selection_overlap(gt_depth, w2c, intrinsics, keyframe_list, k, pixe
         points_2d = points_2d / points_z
         projected_pts = points_2d[:, :2]
         # Filter out the points that are outside the image
-        edge = 20
+        edge = edge_pixels
         mask = (projected_pts[:, 0] < width-edge)*(projected_pts[:, 0] > edge) * \
             (projected_pts[:, 1] < height-edge)*(projected_pts[:, 1] > edge)
         mask = mask & (points_z[:, 0] > 0)
@@ -84,7 +96,7 @@ def keyframe_selection_overlap(gt_depth, w2c, intrinsics, keyframe_list, k, pixe
         list_keyframe, key=lambda i: i['percent_inside'], reverse=True)
     # Select the keyframes with percentage of points inside the image > 0
     selected_keyframe_list = [keyframe_dict['id']
-                                for keyframe_dict in list_keyframe if keyframe_dict['percent_inside'] > 0.0]
+                                for keyframe_dict in list_keyframe if keyframe_dict['percent_inside'] > min_overlap]
     selected_keyframe_list = list(np.random.permutation(
         np.array(selected_keyframe_list))[:k])
 
